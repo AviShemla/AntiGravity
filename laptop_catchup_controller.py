@@ -211,7 +211,10 @@ def catchup_master_pipeline():
         
         # 5. Intraday Tracker (Executes EOD)
         today_ny = pd.Timestamp.now(tz='America/New_York').strftime('%Y-%m-%d')
-        if prediction_date < today_ny or (prediction_date == today_ny and pd.Timestamp.now(tz='America/New_York').hour >= 16):
+        now_ny_ts = pd.Timestamp.now(tz='America/New_York')
+        pred_sched = nyse.schedule(start_date=prediction_date, end_date=prediction_date)
+        pred_closed = (not pred_sched.empty and now_ny_ts >= pred_sched.iloc[0]['market_close'])
+        if prediction_date < today_ny or (prediction_date == today_ny and pred_closed):
             print("\n--> Running intraday_tracker.py (EOD execution)...")
             subprocess.run([python_exe, os.path.join(BASE_DIR, "intraday_tracker.py"), "--target-date", prediction_date], cwd=BASE_DIR, check=True, env=env)
         else:
@@ -320,7 +323,10 @@ def catchup_etf_pipeline():
         
         # 4. Intraday Tracker (Executes EOD)
         today_ny = pd.Timestamp.now(tz='America/New_York').strftime('%Y-%m-%d')
-        if prediction_date < today_ny or (prediction_date == today_ny and pd.Timestamp.now(tz='America/New_York').hour >= 16):
+        now_ny_ts = pd.Timestamp.now(tz='America/New_York')
+        pred_sched = nyse.schedule(start_date=prediction_date, end_date=prediction_date)
+        pred_closed = (not pred_sched.empty and now_ny_ts >= pred_sched.iloc[0]['market_close'])
+        if prediction_date < today_ny or (prediction_date == today_ny and pred_closed):
             print("\n--> Running intraday_tracker.py (EOD execution)...")
             subprocess.run([python_exe, os.path.join(BASE_DIR, "intraday_tracker.py"), "--target-date", prediction_date], cwd=BASE_DIR, check=True, env=env)
         else:

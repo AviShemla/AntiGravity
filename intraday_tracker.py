@@ -651,13 +651,17 @@ def run_intraday_tracker(target_date=None):
     while True:
         now_ny = datetime.now(ny_tz)
         
-        market_open = now_ny.replace(hour=9, minute=30, second=0, microsecond=0)
-        market_close = now_ny.replace(hour=16, minute=0, second=0, microsecond=0)
-        eod_fallback_time = now_ny.replace(hour=15, minute=55, second=0, microsecond=0)
-        
         nyse = mcal.get_calendar('NYSE')
-        valid_today = nyse.valid_days(start_date=now_ny.date(), end_date=now_ny.date())
-        is_market_day = len(valid_today) > 0
+        today_sched = nyse.schedule(start_date=now_ny.date(), end_date=now_ny.date())
+        is_market_day = not today_sched.empty
+        if is_market_day:
+            market_open = today_sched.iloc[0]['market_open'].tz_convert(ny_tz)
+            market_close = today_sched.iloc[0]['market_close'].tz_convert(ny_tz)
+            eod_fallback_time = market_close - timedelta(minutes=5)
+        else:
+            market_open = now_ny.replace(hour=9, minute=30, second=0, microsecond=0)
+            market_close = now_ny.replace(hour=16, minute=0, second=0, microsecond=0)
+            eod_fallback_time = now_ny.replace(hour=15, minute=55, second=0, microsecond=0)
         
         if is_market_day and (market_open <= now_ny < market_close):
             print(f"\n[{now_ny.strftime('%Y-%m-%d %H:%M:%S EST')}] Market is OPEN. Scanning Pending Orders...")

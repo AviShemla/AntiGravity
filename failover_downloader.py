@@ -283,17 +283,11 @@ def download_ticker_with_failover(ticker, period=None, start=None):
                 df['Adj Close'] = df['Close']
             # Validate that YFinance didn't silently omit the most recent trading day
             import pandas_market_calendars as mcal
-            import datetime
             nyse = mcal.get_calendar('NYSE')
-            today = datetime.datetime.now().strftime('%Y-%m-%d')
-            valid_days = nyse.valid_days(start_date=(datetime.datetime.now() - datetime.timedelta(days=7)).strftime('%Y-%m-%d'), end_date=today)
-            current_time = datetime.datetime.now()
-            if current_time.weekday() >= 5: # Weekend
-                last_closed_market_day = valid_days[-1]
-            else:
-                last_closed_market_day = valid_days[-2] if current_time.hour < 16 else valid_days[-1]
-            
-            last_closed_market_day = pd.to_datetime(last_closed_market_day).tz_localize(None).date()
+            now_ny = pd.Timestamp.now(tz='America/New_York')
+            sched = nyse.schedule(start_date=(now_ny - pd.Timedelta(days=10)).strftime('%Y-%m-%d'), end_date=now_ny.strftime('%Y-%m-%d'))
+            past_sessions = sched[sched['market_close'] < now_ny]
+            last_closed_market_day = past_sessions.index[-1].date() if not past_sessions.empty else now_ny.date()
             df.index = pd.to_datetime(df.index).tz_localize(None)
             
             # Find the row corresponding to last_closed_market_day

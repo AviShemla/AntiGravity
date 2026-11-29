@@ -39,7 +39,9 @@ try:
     
     today_str = now.strftime('%Y-%m-%d')
     is_today_session = today_str in schedule.index.strftime('%Y-%m-%d')
-    if now.hour < 16 and is_today_session:
+    today_close_ts = schedule.loc[today_str]['market_close'].tz_convert('America/New_York') if is_today_session else None
+    today_open_ts = schedule.loc[today_str]['market_open'].tz_convert('America/New_York') if is_today_session else None
+    if is_today_session and now < today_close_ts:
         target_date = today_str
     else:
         target_date = schedule[schedule.index > today_str].iloc[0].name.strftime('%Y-%m-%d')
@@ -66,7 +68,7 @@ try:
     missing = check_readiness()
     
     if missing:
-        is_market_open = now.hour >= 9 and now.hour < 16 and is_today_session
+        is_market_open = is_today_session and (today_open_ts <= now < today_close_ts)
         
         if is_market_open:
             print(f"[FAIL] CRITICAL ERROR: Market Open Readiness Directive VIOLATED! Missing active predictions for: {missing}")

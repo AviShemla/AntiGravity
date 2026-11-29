@@ -213,7 +213,7 @@ def phase_e_pre_market_validation():
         # Otherwise → the LAST completed trading session is the valid reference
         # (covers weekends, holidays, and pre-market morning runs).
         today_str = now.strftime('%Y-%m-%d')
-        market_open_today = today_str in schedule.index and now.hour < 16
+        market_open_today = (today_str in schedule.index.strftime('%Y-%m-%d')) and (now < schedule.loc[today_str]['market_close'])
 
         if market_open_today:
             expected_target = today_str

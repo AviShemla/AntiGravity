@@ -273,19 +273,18 @@ def audit_pipeline_continuity():
         print("  !!! FATAL: process_continuity table is empty!")
         return 1
 
-    today = pd.Timestamp.now('America/New_York').normalize()
+    now_ny = pd.Timestamp.now('America/New_York')
     nyse = mcal.get_calendar('NYSE')
-    valid_days = nyse.valid_days(start_date=today - pd.Timedelta(days=7), end_date=today).tz_localize(None)
-    
-    today_naive = today.tz_localize(None)
-    is_today_bday = today_naive in valid_days
-    now_hour = pd.Timestamp.now('America/New_York').hour
-    
-    if is_today_bday and now_hour < 16:
-        idx = list(valid_days).index(today_naive)
-        expected_date = valid_days[idx - 1]
+    sched = nyse.schedule(start_date=(now_ny - pd.Timedelta(days=10)).strftime('%Y-%m-%d'), end_date=now_ny.strftime('%Y-%m-%d'))
+    past_sessions = sched[sched['market_close'] < now_ny]
+    today_str = now_ny.strftime('%Y-%m-%d')
+    if today_str in sched.index.strftime('%Y-%m-%d') and now_ny >= sched.loc[today_str]['market_close'] and len(past_sessions) >= 2:
+        # After market close on a trading day, allow the pipeline until 04:00 EST next morning before requiring today's completion
+        expected_date = past_sessions.index[-2]
+    elif not past_sessions.empty:
+        expected_date = past_sessions.index[-1]
     else:
-        expected_date = valid_days[-1]
+        expected_date = now_ny.normalize()
         
     expected_str = expected_date.strftime('%Y-%m-%d')
     print(f"  Expected Last Completed Date: {expected_str}")
