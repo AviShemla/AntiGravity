@@ -276,7 +276,22 @@ def evaluate_ticker(ticker, lags_dict, returns_df, shifted_preds, start_date, ne
                 
         mu_beta_array = np.array(mu_beta_list, dtype=np.float64)
         
-        alpha_dir = pm.Normal("alpha_dir", mu=fundamental_score, sigma=1)
+        # --- Task 3.1: Hierarchical Deep-Learning Prior into PyMC `alpha_dir` ---
+        alpha_dir_mu = float(fundamental_score)
+        dl_prior_meta = {"dl_logit_prior": 0.0}
+        try:
+            import phase3_alpha_engines
+            alpha_dir_mu, dl_prior_meta = phase3_alpha_engines.get_hierarchical_dl_prior(
+                ticker=ticker,
+                cutoff_date=source_session_str,
+                fundamental_score=fundamental_score,
+            )
+            if dl_prior_meta.get("dl_sources"):
+                print(f"  => [TASK 3.1 DL PRIOR] {ticker}: alpha_dir mu={alpha_dir_mu:+.4f} (fund={fundamental_score:+.3f}, dl_logit={dl_prior_meta['dl_logit_prior']:+.3f}, sources={dl_prior_meta['dl_sources']})")
+        except Exception as e_dl:
+            print(f"  => [TASK 3.1 WARNING] DL prior fallback to fundamental_score: {e_dl}")
+
+        alpha_dir = pm.Normal("alpha_dir", mu=alpha_dir_mu, sigma=1)
         # Using the empirical Hyper-Priors as the mu constraint instead of 0
         beta_dir = pm.Normal("beta_dir", mu=mu_beta_array, sigma=0.5, shape=X_train_s.shape[1])
         mu_dir = alpha_dir + pm.math.dot(X_data, beta_dir)
@@ -323,6 +338,24 @@ def evaluate_ticker(ticker, lags_dict, returns_df, shifted_preds, start_date, ne
         
         if low_energy_chains:
             raise ValueError(f"PyMC Convergence Failure (E-BFMI < 0.2 in chains {low_energy_chains}). Severe energy divergence blocked.")
+
+        # --- Task 3.5: Cryptographic NetCDF Posterior Trace Archival (`model_lineage`) ---
+        try:
+            import phase3_alpha_engines
+            min_bfmi_val = float(np.min(energy_vals)) if len(energy_vals) > 0 else None
+            phase3_alpha_engines.archive_posterior_trace_netcdf(
+                trace=trace,
+                ticker=ticker,
+                target_date=target_date_str,
+                asset_class="STOCK",
+                max_r_hat=float(max_r_hat),
+                min_bfmi=min_bfmi_val,
+                alpha_dir_prior_mu=float(alpha_dir_mu),
+                dl_logit_component=float(dl_prior_meta.get("dl_logit_prior", 0.0)),
+                whale_prior_component=0.0,
+            )
+        except Exception as e_nc:
+            print(f"  => [TASK 3.5 WARNING] Trace archival skipped for {ticker}: {e_nc}")
         # --------------------------------------------
         
         pm.set_data({"X": X_test_s, "y_dir": np.zeros(len(X_test_s), dtype=int), "y_mag": np.zeros(len(X_test_s))})

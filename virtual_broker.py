@@ -316,10 +316,27 @@ def run_virtual_broker():
         elif vix_multiplier < 1.0:
             print(f"  [VIX ELEVATED - {full_persona}] (^VIX = {latest_vix:.2f}). Kelly VIX multiplier -> {vix_multiplier}x")
         
+        # --- TASK 3.3 (TRAFFIC COP REGIME) & TASK 3.4 (DAY-OF-WEEK / MONDAY DAMPING) ---
+        regime_scalar = 1.0
+        dow_mult = 1.0
+        try:
+            import phase3_alpha_engines
+            reg_info = phase3_alpha_engines.compute_live_regime_snapshot(
+                target_date=target_date_for_ledger, persist_to_turso=(persona_name == "Conservative")
+            )
+            regime_scalar = float(reg_info.get("kelly_regime_scalar", 1.0))
+            dow_mult, dow_reason = phase3_alpha_engines.compute_day_of_week_damping(
+                target_date=target_date_for_ledger, persona=full_persona
+            )
+            if regime_scalar < 1.0 or dow_mult < 1.0:
+                print(f"  [PHASE 3 RISK GATE] Regime={reg_info.get('regime_label')} (scalar={regime_scalar:.2f}) | {dow_reason}")
+        except Exception as e_p3:
+            print(f"  [PHASE 3 WARNING] Regime/DOW fallback to 1.0: {e_p3}")
+
         # 3. Calculate new allocations for tomorrow
         new_holdings = {}
         new_cash = settled_equity
-        available_capital = settled_equity
+        available_capital = settled_equity * regime_scalar * dow_mult
         
         blacklisted = get_blacklisted_tickers(persona=persona_name)
         if blacklisted:

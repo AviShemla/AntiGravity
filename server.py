@@ -736,11 +736,13 @@ def get_prod_shadow():
         return {'dates': [], 'prod': [], 'trans': [], 'v1': [], 'lstm': [], 'spy': [], 'table': [], 'is_pending': False, 'error': str(e_db)}
 
     is_pending = False
+    pending_evidence = {"status": "NONE", "source": "execution_plan_lineage"}
     try:
         df_trial = database_manager.get_ledger('BallsForBrains')
         pending = database_manager.get_pending_order('BallsForBrains')
         if pending and not df_trial.empty:
             is_pending = True
+            pending_evidence = {"status": "STAGED", "source": "pending_orders"}
     except Exception as pending_error:
         pending_evidence = {"status": "ERROR", "detail": str(pending_error), "source": "execution_plan_lineage"}
 
@@ -854,6 +856,34 @@ def get_unified_arena():
                 'collision_count': len(alias_collisions),
             }
         }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get('/api/regime')
+def get_regime_traffic_cop():
+    """Task 3.3: Returns the latest Regime-Switching Meta-Model ('Traffic Cop') state from Turso."""
+    try:
+        import phase3_alpha_engines
+        df_r = database_manager.execute_query(
+            "SELECT * FROM regime_traffic_cop_log ORDER BY date DESC LIMIT 10"
+        )
+        if not df_r.empty:
+            return {"latest": df_r.iloc[0].to_dict(), "history": df_r.to_dict("records")}
+        return {"latest": phase3_alpha_engines.compute_live_regime_snapshot(persist_to_turso=False), "history": []}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get('/api/model_lineage')
+def get_model_lineage(limit: int = 25):
+    """Task 3.5: Returns cryptographic NetCDF posterior trace audit entries from Turso `model_lineage`."""
+    try:
+        df_ml = database_manager.execute_query(
+            "SELECT * FROM model_lineage ORDER BY created_at_utc DESC LIMIT ?",
+            [int(max(1, min(limit, 200)))],
+        )
+        return {"count": len(df_ml), "records": df_ml.to_dict("records") if not df_ml.empty else []}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

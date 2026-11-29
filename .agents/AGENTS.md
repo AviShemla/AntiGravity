@@ -52,7 +52,8 @@ If a system QA cycle fails (either via automated background watchdog alerts or a
 ## Trade Day Status Formatting
 Whenever the user asks for a 'trade day status' or an intraday update, ALWAYS output a markdown table combining all personas (Conservative, Neutral, Dynamic, BallsForBrains) across both Stocks and ETFs.
 The table MUST have the exact following columns:
-| Persona (Asset Class) | AI Recommendation (Pending Orders) | Intraday Sniper Execution Status | Intraday Trend (Live PnL) |
+| Persona (Asset Class) | AI Recommendation (Pending Orders) | Intraday Sniper Execution Status | Daily Change (% / $ PnL) | Intraday Trend (Live Equity & Cumulative PnL) |
+Every post-trade and daily status report MUST explicitly display the daily `%` change and exact `$` PnL delta per persona alongside cumulative equity.
 
 ## First Contact Git State Enforcement
 If there are alarming uncommitted Git states (e.g., critical patches sitting uncommitted for multiple days) or blocked Git pushes due to pending QA audits, this MUST ALSO be presented to the user as the ABSOLUTE FIRST THING upon starting a new daily session or first contact. Do not wait for the user to notice the GitHub repo is stale; proactively report the local Git staging status, the reason for the delay, and any running QA blockers immediately.

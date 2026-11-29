@@ -384,17 +384,48 @@ def export_etf_scorecard(target_etf, target_date=None):
     except Exception as e:
         print(f"  [ETF PRIOR] Failed to load whale priors: {e}")
         
+    # --- Task 3.2: Stock-Posterior-to-ETF Constituent Whale Prior Bridge (strictly pre-cutoff) ---
+    etf_whale_prior_mu = float(etf_agg_score)
+    etf_whale_meta = {"stock_posterior_logit": 0.0}
+    try:
+        import phase3_alpha_engines
+        etf_whale_prior_mu, etf_whale_meta = phase3_alpha_engines.compute_stock_posterior_etf_prior(
+            target_etf=target_etf,
+            cutoff_date=source_session_str,
+            whales_weights=whales_dict if 'whales_dict' in locals() and whales_dict else {},
+            fundamental_agg_score=etf_agg_score,
+        )
+        if etf_whale_meta.get("contributing_stocks"):
+            print(f"  [TASK 3.2 ETF WHALE PRIOR] {target_etf}: mu={etf_whale_prior_mu:+.4f} (stock_logit={etf_whale_meta['stock_posterior_logit']:+.3f}, n_stocks={len(etf_whale_meta['contributing_stocks'])})")
+    except Exception as e_wp:
+        print(f"  [TASK 3.2 WARNING] ETF stock-posterior prior fallback: {e_wp}")
+
+    # --- Task 3.1: Hierarchical Deep-Learning Prior into ETF PyMC `alpha_dir` ---
+    etf_alpha_dir_mu = 0.0
+    etf_dl_meta = {"dl_logit_prior": 0.0}
+    try:
+        import phase3_alpha_engines
+        etf_alpha_dir_mu, etf_dl_meta = phase3_alpha_engines.get_hierarchical_dl_prior(
+            ticker=target_etf,
+            cutoff_date=source_session_str,
+            fundamental_score=0.0,
+            dl_weight=0.50,
+            fund_weight=0.50,
+        )
+    except Exception:
+        pass
+
     try:  # PyMC Dual-Head Bayesian Sampling
         with pm.Model() as model:
             X_data = pm.Data("X", X_train_s)
             y_data_dir = pm.Data("y_dir", y_train)
             y_data_mag = pm.Data("y_mag", y_mag_train)
             
-            alpha_dir = pm.Normal("alpha_dir", mu=0, sigma=1)
+            alpha_dir = pm.Normal("alpha_dir", mu=etf_alpha_dir_mu, sigma=1)
             beta_dir = pm.Normal("beta_dir", mu=0, sigma=0.5, shape=X_train_s.shape[1])
             
-            if etf_agg_score != 0.0:
-                whale_prior = pm.Normal("whale_prior", mu=etf_agg_score, sigma=0.5)
+            if etf_whale_prior_mu != 0.0:
+                whale_prior = pm.Normal("whale_prior", mu=etf_whale_prior_mu, sigma=0.5)
                 mu_dir = alpha_dir + pm.math.dot(X_data, beta_dir) + whale_prior
             else:
                 mu_dir = alpha_dir + pm.math.dot(X_data, beta_dir)
@@ -413,6 +444,26 @@ def export_etf_scorecard(target_etf, target_date=None):
             except Exception:
                 trace = pm.sample(draws=1000, tune=1000, chains=2, cores=1, target_accept=0.9, random_seed=int(main_seed), progressbar=False)
             
+            # --- Task 3.5: Cryptographic NetCDF Posterior Trace Archival (`model_lineage`) ---
+            try:
+                import arviz as az
+                import phase3_alpha_engines
+                _etf_rhat = float(az.summary(trace)['r_hat'].max())
+                _etf_bfmi = float(np.min(np.asarray(az.bfmi(trace))))
+                phase3_alpha_engines.archive_posterior_trace_netcdf(
+                    trace=trace,
+                    ticker=target_etf,
+                    target_date=target_date_str,
+                    asset_class="ETF",
+                    max_r_hat=_etf_rhat,
+                    min_bfmi=_etf_bfmi,
+                    alpha_dir_prior_mu=float(etf_alpha_dir_mu),
+                    dl_logit_component=float(etf_dl_meta.get("dl_logit_prior", 0.0)),
+                    whale_prior_component=float(etf_whale_prior_mu),
+                )
+            except Exception as e_nc_etf:
+                print(f"  [TASK 3.5 WARNING] ETF trace archival skipped for {target_etf}: {e_nc_etf}")
+
             pm.set_data({
                 "X": X_test_s, 
                 "y_dir": np.zeros(len(X_test_s), dtype=int),

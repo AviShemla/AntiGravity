@@ -457,6 +457,30 @@ def execute_pending_orders(is_eod_fallback=False, target_date=None):
                     elif live_vix >= 20:
                         vix_scalar = 1.5 # Widen to 15% to avoid whipsaw
                     stop_threshold = -10.0 * vix_scalar
+            # --- TASK 3.4 (Part B): ATR_14d Dynamic Trailing Stop Alongside Fixed Limits ---
+            atr_triggered = False
+            try:
+                import phase3_alpha_engines
+                from failover_downloader import download_ticker_with_failover
+                entry_px = float(current_holdings.get(ticker, {}).get("price", yest_close)) if isinstance(current_holdings.get(ticker), dict) else float(yest_close)
+                hwm_key = f"_hwm_{persona}_{ticker}"
+                prev_hwm = float(globals().get(hwm_key, max(entry_px, yest_close)))
+                atr_df = download_ticker_with_failover(ticker, period="1mo")
+                atr_val = phase3_alpha_engines.compute_atr_14d(atr_df, period=14)
+                atr_res = phase3_alpha_engines.evaluate_atr_trailing_stop(
+                    entry_price=entry_px,
+                    high_watermark=prev_hwm,
+                    live_price=live_price,
+                    atr_14d=atr_val,
+                    persona=persona,
+                )
+                globals()[hwm_key] = atr_res["high_watermark"]
+                if atr_res["atr_14d"] > 0:
+                    print(f"    -> [ATR_14d TRAILING STOP] ATR=${atr_res['atr_14d']:.2f} | HWM=${atr_res['high_watermark']:.2f} | Stop=${atr_res['trailing_stop_price']:.2f} ({atr_res['reason']})")
+                atr_triggered = bool(atr_res["triggered"])
+            except Exception:
+                atr_triggered = False
+
             # --------------------------------
             print(f"    -> Yesterday Close: ${yest_close:.2f} | Live Price: ${live_price:.2f}")
             print(f"    -> Intraday Surge: {surge_pct:+.2f}% (Take-Profit: +{surge_threshold}%, Stop-Loss: {stop_threshold}%)")
@@ -464,8 +488,9 @@ def execute_pending_orders(is_eod_fallback=False, target_date=None):
             if surge_pct >= surge_threshold:
                 print(f"    ->  SURGE DETECTED! Taking profit on {ticker} at ${live_price:.2f}!")
                 approved_sells[ticker] = live_price
-            elif surge_pct <= stop_threshold:
-                print(f"    ->  PLUNGE DETECTED! Emergency stop-loss on {ticker} at ${live_price:.2f}!")
+            elif surge_pct <= stop_threshold or atr_triggered:
+                reason_tag = "ATR_14d TRAILING STOP" if atr_triggered else "PLUNGE STOP-LOSS"
+                print(f"    ->  {reason_tag} TRIGGERED! Protecting capital on {ticker} at ${live_price:.2f}!")
                 approved_sells[ticker] = live_price
                     
         # If we have any actionable intelligence, modify and commit the ledger!

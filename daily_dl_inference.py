@@ -212,8 +212,14 @@ def run_daily_inference(target_date=None):
     except Exception as e:
         print(f"    [ERROR] Failed to run LSTM Shadow Engine: {e}")
                 
-    # Save the Shadow Scorecard
+    # Save the Shadow Scorecard (Turso SSOT `dl_shadow_priors` + local shadow CSV mirror)
     if predictions:
+        try:
+            import phase3_alpha_engines
+            saved_n = phase3_alpha_engines.save_dl_shadow_priors(predictions)
+            print(f"    -> [TURSO SSOT] Persisted {saved_n} hierarchical DL prior logits into `dl_shadow_priors`.")
+        except Exception as e_dl_db:
+            print(f"    [WARNING] Failed to persist dl_shadow_priors to Turso: {e_dl_db}")
         results_df = pd.DataFrame(predictions)
         results_df = results_df.sort_values(by='Transformer_P(UP)', ascending=False)
         

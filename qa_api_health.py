@@ -11,14 +11,14 @@ LOG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'master_watc
 PERSONAS = ["Conservative", "Neutral", "Dynamic", "BallsForBrains"]
 
 INCEPTION_DATES = {
-    "BallsForBrains": "2026-06-26",
-    "Conservative": "2026-07-08",
-    "Dynamic": "2026-07-08",
-    "ETF_BallsForBrains": "2026-08-07",
-    "ETF_Conservative": "2026-08-07",
-    "ETF_Dynamic": "2026-08-07",
-    "ETF_Neutral": "2026-08-07",
-    "Neutral": "2026-07-08"
+    "BallsForBrains": "2026-11-27",
+    "Conservative": "2026-11-27",
+    "Dynamic": "2026-11-27",
+    "ETF_BallsForBrains": "2026-11-27",
+    "ETF_Conservative": "2026-11-27",
+    "ETF_Dynamic": "2026-11-27",
+    "ETF_Neutral": "2026-11-27",
+    "Neutral": "2026-11-27"
 }
 
 def log_alert(msg, require_intervention=False):
