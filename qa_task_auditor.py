@@ -159,15 +159,17 @@ if __name__ == "__main__":
         log_alert(f"[QA 4] Error verifying Turso Weekend SSOT tables: {e_q4}")
         errors += 1
 
-    # QA 7: Uvicorn Server & Port 80 Deadlock Audit
+    # QA 7: Uvicorn Server, Port 80 Deadlock, AND Live DB-Backed API Audit
     import urllib.request
-    try:
-        if urllib.request.urlopen("http://66.42.118.26:80/" if os.name == "nt" else "http://127.0.0.1/", timeout=10).getcode() != 200:
-            log_alert("[QA 7] Remote VPS Uvicorn Deadlock Detected!")
+    base_url = "http://66.42.118.26:80" if os.name == "nt" else "http://127.0.0.1"
+    for ep in ["/", "/api/holdings?persona=BallsForBrains&mode=Single", "/api/unified_arena"]:
+        try:
+            if urllib.request.urlopen(f"{base_url}{ep}", timeout=10).getcode() != 200:
+                log_alert(f"[QA 7] Remote VPS Uvicorn Unhealthy on {ep}!")
+                errors += 1
+        except Exception as e:
+            log_alert(f"[QA 7] Remote VPS Uvicorn Error on {ep}: {e}")
             errors += 1
-    except Exception as e:
-        log_alert(f"[QA 7] Remote VPS Uvicorn Error: {e}")
-        errors += 1
 
     try:
         sys.path.insert(0, BASE_DIR)

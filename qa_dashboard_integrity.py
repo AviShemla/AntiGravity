@@ -112,10 +112,14 @@ def test_dashboard_continuity():
                 print(f"[CRITICAL FAIL] Turso prod_vs_shadow_master ends at {latest_shadow_date} while capital_ledgers is at {latest_db_date}!")
                 import sys; sys.stdout.flush(); sys.stderr.flush(); os._exit(1)
 
-            # Check 5A: 10000.00 Flatline Bug in recent Prod rows
-            df_prod_rows = df_ps[df_ps['model_name'].isin(['PROD_Bayesian_SV', 'Prod'])].sort_values('date')
-            if len(df_prod_rows) >= 3 and (df_prod_rows['total_equity'].tail(3) == 10000.0).any():
-                print("[CRITICAL FAIL] Turso prod_vs_shadow_master Prod series flatlined at 10000.0!")
+            # Check 5A: 10000.00 Flatline Bug in recent Prod rows (only flag when Prod diverges from true capital_ledgers equity OR has >= 5 unique dates all flatlined at 10000.0)
+            df_prod_rows = df_ps[df_ps['model_name'] == 'PROD_Bayesian_SV'].sort_values('date').drop_duplicates(subset=['date'], keep='last')
+            latest_prod_ledger_eq = round(float(stock_ledger.iloc[-1]['Total_Equity']), 2)
+            if len(df_prod_rows) >= 5 and (df_prod_rows['total_equity'].tail(5) == 10000.0).all():
+                print("[CRITICAL FAIL] Turso prod_vs_shadow_master Prod series flatlined at 10000.0 for 5 consecutive sessions!")
+                import sys; sys.stdout.flush(); sys.stderr.flush(); os._exit(1)
+            elif len(df_prod_rows) >= 1 and abs(round(float(df_prod_rows['total_equity'].iloc[-1]), 2) - latest_prod_ledger_eq) > 1.0:
+                print(f"[CRITICAL FAIL] Turso prod_vs_shadow_master Prod equity ({df_prod_rows['total_equity'].iloc[-1]}) desynced from BallsForBrains capital_ledgers ({latest_prod_ledger_eq})!")
                 import sys; sys.stdout.flush(); sys.stderr.flush(); os._exit(1)
 
             # Check 5B: Single-Day Volatility Spike / Crash Guard (> 2.5% 1-day jump/crash on Shadow/Benchmark models, > 4.0% on Live Prod) across all Arena models

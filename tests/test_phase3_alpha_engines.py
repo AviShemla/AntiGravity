@@ -127,6 +127,25 @@ class TestPhase3AlphaEngines(unittest.TestCase):
             self.assertGreater(rec["file_size_bytes"], 0)
             self.assertEqual(rec["ticker"], "NVDA")
 
+    def test_database_manager_select_uses_thread_free_read_pipeline(self):
+        import database_manager as dm
+        from turso_read_pipeline import PipelineResult
+
+        class _FakeReadClient:
+            def __init__(self):
+                self.calls = 0
+
+            def execute(self, query, args):
+                self.calls += 1
+                return PipelineResult(columns=["cnt"], rows=[[42]])
+
+        fake = _FakeReadClient()
+        with patch.object(dm, "get_read_connection", return_value=fake), \
+             patch.object(dm, "get_connection", side_effect=AssertionError("SELECT must not spawn libsql_client threads")):
+            df = dm.execute_query("SELECT COUNT(*) as cnt FROM capital_ledgers")
+        self.assertEqual(fake.calls, 1)
+        self.assertEqual(int(df.iloc[0]["cnt"]), 42)
+
 
 if __name__ == "__main__":
     unittest.main()

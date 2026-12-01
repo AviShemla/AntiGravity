@@ -158,9 +158,12 @@ def run_qa():
             
     if errors_found == 0:
         print("--- Dashboard UI Health QA Passed (0 Errors) ---")
+        return True
     else:
         log_alert(f"Dashboard QA completed with {errors_found} critical errors!")
+        return False
 
 if __name__ == "__main__":
-    run_qa()
-    import sys; sys.stdout.flush(); os._exit(0)
+    ok = run_qa()
+    import sys; sys.stdout.flush()
+    os._exit(0 if ok else 1)

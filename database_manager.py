@@ -17,16 +17,22 @@ load_dotenv()
 TURSO_URL = os.environ.get("TURSO_DATABASE_URL")
 TURSO_TOKEN = os.environ.get("TURSO_AUTH_TOKEN")
 
-# Singleton connection pool — one reusable client per thread.
-# NEVER call client.close() — that destroys the singleton and causes CLIENT_CLOSED errors.
-# This is the structural fix for the 'Too many open files' exhaustion bug.
+# Singleton connection pool — one reusable client per thread, with explicit close on reconnect.
 _local = threading.local()
 
 def get_connection(force_new=False):
-    """Returns a reusable singleton libsql_client per thread, reconnecting if requested."""
+    """Returns a reusable singleton libsql_client per thread, safely closing any stale client before reconnecting."""
     if not TURSO_URL or not TURSO_TOKEN:
         raise ValueError("Missing TURSO credentials in .env file!")
-    if force_new or not getattr(_local, 'client', None):
+    existing = getattr(_local, 'client', None)
+    if force_new and existing is not None:
+        try:
+            existing.close()
+        except Exception:
+            pass
+        _local.client = None
+        existing = None
+    if existing is None:
         _local.client = libsql_client.create_client_sync(url=TURSO_URL, auth_token=TURSO_TOKEN)
     return _local.client
 
@@ -44,7 +50,7 @@ def _https_pipeline_endpoint(raw_url):
 
 
 def get_read_connection():
-    """Return one bounded, read-only HTTPS Turso adapter per thread."""
+    """Return one bounded, thread-free HTTPS Turso adapter per thread (zero background worker threads)."""
     if not TURSO_URL or not TURSO_TOKEN:
         raise ValueError("Missing TURSO credentials in environment.")
     endpoint = _https_pipeline_endpoint(TURSO_URL)
@@ -57,7 +63,27 @@ def get_read_connection():
 
 
 def execute_query(query, args=None):
-    """Generic helper to execute SELECT queries and return a DataFrame, with automatic reconnect on idle disconnect."""
+    """Generic helper to execute SELECT/PRAGMA queries and return a DataFrame.
+
+    Routes SELECT queries through the thread-free HTTPS `TursoReadPipeline` so
+    long-running FastAPI/Uvicorn servers NEVER leak `libsql_client._AsyncExecutor`
+    background threads and can never hit `RuntimeError: can't start new thread`.
+    """
+    normalized = str(query or "").lstrip().upper()
+    if normalized.startswith("SELECT"):
+        try:
+            res = get_read_connection().execute(query, list(args) if args else [])
+            if not res.rows:
+                return pd.DataFrame(columns=list(res.columns))
+            return pd.DataFrame([list(row) for row in res.rows], columns=list(res.columns))
+        except Exception:
+            # Reset thread-local HTTP session once on transient network drop and retry
+            _local.read_client = None
+            res = get_read_connection().execute(query, list(args) if args else [])
+            if not res.rows:
+                return pd.DataFrame(columns=list(res.columns))
+            return pd.DataFrame([list(row) for row in res.rows], columns=list(res.columns))
+
     try:
         client = get_connection()
         res = client.execute(query, args or [])
