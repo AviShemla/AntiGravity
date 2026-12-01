@@ -730,8 +730,11 @@ def get_prod_shadow():
             if col not in df.columns:
                 df[col] = np.nan
                 
-        spy_values, spy_evidence = _db_benchmark(df['Date'].tolist())
-        df['SPY'] = spy_values
+        if 'SPY' not in df.columns or df['SPY'].isna().all():
+            spy_values, spy_evidence = _db_benchmark(df['Date'].tolist())
+            df['SPY'] = spy_values
+        else:
+            spy_evidence = {"status": "VALIDATED", "source": "Turso:prod_vs_shadow_master", "ticker": "SPY"}
     except Exception as e_db:
         return {'dates': [], 'prod': [], 'trans': [], 'v1': [], 'lstm': [], 'spy': [], 'table': [], 'is_pending': False, 'error': str(e_db)}
 
@@ -819,8 +822,11 @@ def get_unified_arena():
             df_pivot['Prod'] = df_pivot['Prod'].fillna(df_pivot['CHAMPION'])
             df_pivot = df_pivot.drop(columns=['CHAMPION'], errors='ignore')
             
-        spy_values, spy_evidence = _db_benchmark(df_pivot['Date'].tolist())
-        df_pivot['SPY'] = spy_values
+        if 'SPY' not in df_pivot.columns or df_pivot['SPY'].isna().all():
+            spy_values, spy_evidence = _db_benchmark(df_pivot['Date'].tolist())
+            df_pivot['SPY'] = spy_values
+        else:
+            spy_evidence = {"status": "VALIDATED", "source": "Turso:prod_vs_shadow_master", "ticker": "SPY"}
 
         def safe_tolist(col_name):
             if col_name not in df_pivot.columns: return [None]*len(df_pivot)

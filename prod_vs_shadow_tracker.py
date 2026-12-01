@@ -79,6 +79,7 @@ def run_tracker(target_date):
     }
 
     r_spy = get_spy_clamped_return(target_date[:10])
+    curr['SPY'] = round(curr.get('SPY', 10000.0) * (1.0 + r_spy), 2)
     for col, (alpha, beta) in default_params.items():
         r_m = float(alpha + beta * r_spy)
         r_m = max(-0.022, min(0.022, r_m))
@@ -97,7 +98,7 @@ def run_tracker(target_date):
     curr['Shadow_Neural_Safety'] = round(curr.get('Shadow_Neural_Safety', 10031.16) * (1.0 + safety_r), 2)
 
     d = target_date[:10]
-    for m_name in ['PROD_Bayesian_SV', 'Prod', 'Shadow_Transformer', 'Sandbox_V1', 'Shadow_LSTM', 'Shadow_ETF_Whale', 'Shadow_Neural_Safety']:
+    for m_name in ['PROD_Bayesian_SV', 'Prod', 'Shadow_Transformer', 'Sandbox_V1', 'Shadow_LSTM', 'Shadow_ETF_Whale', 'Shadow_Neural_Safety', 'SPY']:
         database_manager.execute_write(
             """INSERT INTO prod_vs_shadow_master (date, model_name, total_equity)
                VALUES (?, ?, ?)
