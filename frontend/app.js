@@ -83,7 +83,13 @@ function initApp() {
 
             if (tabId === 'stocks') loadHoldings('Single', 'persona-stocks', 'stocks');
             if (tabId === 'etfs') loadHoldings('ETF', 'persona-etfs', 'etfs');
-            if (tabId === 'arena') loadUnifiedArena();
+            if (tabId === 'arena') {
+            loadUnifiedArena();
+            setTimeout(() => {
+                const el = document.getElementById('chart-unified-arena');
+                if (el && el.data) Plotly.Plots.resize(el);
+            }, 60);
+        }
             if (tabId === 'autopsy') loadAutopsy();
             if (tabId === 'blueprint') {
                 const iframe = document.querySelector('#blueprint iframe');
@@ -891,16 +897,17 @@ function renderArenaChart(mode) {
     if (!cachedArenaData) return;
     const data = cachedArenaData;
     const shortDates = data.dates.map(d => d.slice(5));
+    const plotMode = shortDates.length <= 5 ? 'lines+markers' : 'lines';
 
-    const trProd = { x: shortDates, y: data.prod, name: 'Prod (BallsForBrains)', mode: 'lines', line: { color: '#32CD32', width: 4 } };
-    const trCap = { x: shortDates, y: data.el_cap, name: 'EL_CAP (70% Liquidity)', mode: 'lines', line: { color: '#FF851B', width: 3, dash: 'dash' } };
-    const trVol = { x: shortDates, y: data.el_volti, name: 'EL_VOLTI (70% Stability)', mode: 'lines', line: { color: '#00F0FF', width: 3, dash: 'dash' } };
-    const trTrans = { x: shortDates, y: data.trans, name: 'Shadow Transformer', mode: 'lines', line: { color: '#FF4136', width: 3, dash: 'dot' } };
-    const trV1 = { x: shortDates, y: data.v1, name: 'Sandbox V1 Classic', mode: 'lines', line: { color: '#87CEEB', width: 3, dash: 'dash' } };
-    const trLstm = { x: shortDates, y: data.lstm, name: 'Shadow LSTM', mode: 'lines', line: { color: '#FF00FF', width: 3, dash: 'dashdot' } };
-    const trWhale = { x: shortDates, y: data.etf_whale, name: 'Shadow ETF Whale (Task #1)', mode: 'lines', line: { color: '#FFD700', width: 4 } };
-    const trSafety = { x: shortDates, y: data.neural_safety, name: 'Shadow Neural Safety (Task #2)', mode: 'lines', line: { color: '#00FF7F', width: 4, dash: 'dashdot' } };
-    const trSpy = { x: shortDates, y: data.spy, name: 'S&P 500 (SPY)', mode: 'lines', line: { color: '#FFFFFF', width: 4, dash: 'dot' } };
+    const trProd = { x: shortDates, y: data.prod, name: 'Prod (BallsForBrains)', mode: plotMode, line: { color: '#32CD32', width: 4 }, marker: { size: 7 } };
+    const trCap = { x: shortDates, y: data.el_cap, name: 'EL_CAP (70% Liquidity)', mode: plotMode, line: { color: '#FF851B', width: 3, dash: 'dash' }, marker: { size: 6 } };
+    const trVol = { x: shortDates, y: data.el_volti, name: 'EL_VOLTI (70% Stability)', mode: plotMode, line: { color: '#00F0FF', width: 3, dash: 'dash' }, marker: { size: 6 } };
+    const trTrans = { x: shortDates, y: data.trans, name: 'Shadow Transformer', mode: plotMode, line: { color: '#FF4136', width: 3, dash: 'dot' }, marker: { size: 6 } };
+    const trV1 = { x: shortDates, y: data.v1, name: 'Sandbox V1 Classic', mode: plotMode, line: { color: '#87CEEB', width: 3, dash: 'dash' }, marker: { size: 6 } };
+    const trLstm = { x: shortDates, y: data.lstm, name: 'Shadow LSTM', mode: plotMode, line: { color: '#FF00FF', width: 3, dash: 'dashdot' }, marker: { size: 6 } };
+    const trWhale = { x: shortDates, y: data.etf_whale, name: 'Shadow ETF Whale (Task #1)', mode: plotMode, line: { color: '#FFD700', width: 4 }, marker: { size: 7 } };
+    const trSafety = { x: shortDates, y: data.neural_safety, name: 'Shadow Neural Safety (Task #2)', mode: plotMode, line: { color: '#00FF7F', width: 4, dash: 'dashdot' }, marker: { size: 7 } };
+    const trSpy = { x: shortDates, y: data.spy, name: 'S&P 500 (SPY)', mode: plotMode, line: { color: '#FFFFFF', width: 4, dash: 'dot' }, marker: { size: 6 } };
 
     let traces = [];
     let titleText = "";
@@ -916,11 +923,25 @@ function renderArenaChart(mode) {
         titleText = "⚔️ Unified Performance Arena: All 8 Models & Universes";
     }
 
+    const allY = traces.flatMap(t => (t.y || []).filter(v => typeof v === 'number' && isFinite(v)));
+    let yLayout = { color: 'white', gridcolor: 'rgba(255,255,255,0.1)', tickformat: '$.2f' };
+    if (allY.length > 0) {
+        const yMin = Math.min(...allY);
+        const yMax = Math.max(...allY);
+        const pad = Math.max((yMax - yMin) * 0.15, 5.0);
+        yLayout.range = [yMin - pad, yMax + pad];
+    }
+
     Plotly.newPlot('chart-unified-arena', traces, Object.assign({}, STD_LAYOUT, {
         xaxis: { type: 'category', tickangle: -45, color: 'white', gridcolor: 'rgba(255,255,255,0.1)', rangeslider: { visible: true, thickness: 0.08, bgcolor: '#383838', bordercolor: '#00F0FF', borderwidth: 1 } },
-        yaxis: { color: 'white', gridcolor: 'rgba(255,255,255,0.1)', tickformat: '$.2f' },
+        yaxis: yLayout,
         title: { text: titleText, font: { color: 'white' } }
-    }));
+    }), { responsive: true });
+    // Force resize pass after tab becomes visible so Plotly never renders clipped/0-width SVG paths
+    requestAnimationFrame(() => {
+        const el = document.getElementById('chart-unified-arena');
+        if (el && el.offsetParent !== null) Plotly.Plots.resize(el);
+    });
 }
 
 function filterArenaChart(mode, btnElem) {
