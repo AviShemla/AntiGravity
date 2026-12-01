@@ -388,14 +388,9 @@ def save_pending_order(persona, date, target_cash, target_equity, target_holding
 
 
 def get_pending_order(persona):
-    try:
-        client = get_connection()
-        res = client.execute("SELECT * FROM pending_orders WHERE persona = ?", [persona])
-    except Exception:
-        client = get_connection(force_new=True)
-        res = client.execute("SELECT * FROM pending_orders WHERE persona = ?", [persona])
-    if res.rows:
-        return dict(zip(res.columns, res.rows[0]))
+    df = execute_query("SELECT * FROM pending_orders WHERE persona = ?", [persona])
+    if not df.empty:
+        return df.iloc[0].to_dict()
     return None
 
 
