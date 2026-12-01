@@ -933,7 +933,7 @@ function renderArenaChart(mode) {
     }
 
     Plotly.newPlot('chart-unified-arena', traces, Object.assign({}, STD_LAYOUT, {
-        xaxis: { type: 'category', tickangle: -45, color: 'white', gridcolor: 'rgba(255,255,255,0.1)', rangeslider: { visible: true, thickness: 0.08, bgcolor: '#383838', bordercolor: '#00F0FF', borderwidth: 1 } },
+        xaxis: { type: 'category', tickangle: -45, color: 'white', gridcolor: 'rgba(255,255,255,0.1)', rangeslider: { visible: shortDates.length > 5, thickness: 0.08, bgcolor: '#383838', bordercolor: '#00F0FF', borderwidth: 1 } },
         yaxis: yLayout,
         title: { text: titleText, font: { color: 'white' } }
     }), { responsive: true });
