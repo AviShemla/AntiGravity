@@ -449,7 +449,14 @@ def export_etf_scorecard(target_etf, target_date=None):
                 import arviz as az
                 import phase3_alpha_engines
                 _etf_rhat = float(az.summary(trace)['r_hat'].max())
-                _etf_bfmi = float(np.min(np.asarray(az.bfmi(trace))))
+                _bfmi_raw = az.bfmi(trace)
+                if hasattr(_bfmi_raw, 'energy'):
+                    _bfmi_vals = np.asarray(_bfmi_raw.energy.values).flatten()
+                elif hasattr(_bfmi_raw, 'values'):
+                    _bfmi_vals = np.asarray(_bfmi_raw.values).flatten()
+                else:
+                    _bfmi_vals = np.asarray(_bfmi_raw).flatten()
+                _etf_bfmi = float(np.min(_bfmi_vals)) if len(_bfmi_vals) > 0 else None
                 phase3_alpha_engines.archive_posterior_trace_netcdf(
                     trace=trace,
                     ticker=target_etf,
