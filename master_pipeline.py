@@ -86,6 +86,11 @@ def main():
         log_msg("--- Initiating Deep Learning Shadow Inference ---")
         DL_INFERENCE_SCRIPT = os.path.join(BASE_DIR, 'daily_dl_inference.py')
         run_script(DL_INFERENCE_SCRIPT, "daily_dl_inference.py")
+
+        # 3.6 Sync Raw Yahoo Finance Daily Bars to Turso (Stage 1 Lineage SSOT)
+        log_msg("--- Synchronizing Yahoo Finance Daily Bars to Turso (`yahoo_daily_prices`) ---")
+        YAHOO_SYNC_SCRIPT = os.path.join(BASE_DIR, 'sync_yahoo_daily_prices.py')
+        run_script(YAHOO_SYNC_SCRIPT, "sync_yahoo_daily_prices.py")
         
         # 3.8 Generate Daily Excel Reports (Fixing QA Desync)
         log_msg("--- Reports are handled inside pipeline controllers now ---")

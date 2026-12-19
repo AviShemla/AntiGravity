@@ -19,7 +19,7 @@ import phase3_alpha_engines as p3
 
 
 class TestPhase3AlphaEngines(unittest.TestCase):
-    # Task 3.1: Hierarchical DL Priors into PyMC (`alpha_dir`)
+    # Task 3.1 / Task 4.2: Hierarchical DL Priors into PyMC (`alpha_dir`) with LSTM_Shadow_V2 excluded (80/20 blend)
     def test_task31_prob_to_clipped_logit_and_hierarchical_prior(self):
         self.assertAlmostEqual(p3.prob_to_clipped_logit(0.5), 0.0, places=6)
         self.assertGreater(p3.prob_to_clipped_logit(0.80), 1.0)
@@ -32,9 +32,17 @@ class TestPhase3AlphaEngines(unittest.TestCase):
         ])
         with patch("database_manager.execute_query", return_value=mock_df):
             mu, meta = p3.get_hierarchical_dl_prior("AAPL", "2026-11-27", fundamental_score=0.40)
-        expected = 0.65 * 0.40 + 0.35 * ((1.0986 + 0.6190) / 2.0)
+        # Task 4.2: LSTM_Shadow_V2 is excluded; only StockBrain (1.0986) is blended at 0.20 weight
+        expected = 0.80 * 0.40 + 0.20 * 1.0986
         self.assertAlmostEqual(mu, expected, places=4)
-        self.assertEqual(len(meta["dl_sources"]), 2)
+        self.assertEqual(meta["dl_sources"], ["StockBrain"])
+
+    # Task 4.1: Leveraged / Inverse ETF Quarantine Guardrail
+    def test_task41_leveraged_etf_quarantine(self):
+        for bad_etf in ("BTCZ", "LABU", "MSTZ", "METU", "BOIL", "BITI", "SQQQ", "TQQQ"):
+            self.assertTrue(p3.is_quarantined_leveraged_etf(bad_etf), f"{bad_etf} must be quarantined")
+        for good_etf in ("BUG", "CIBR", "XLC", "XLI", "XLP", "XLU", "ITA", "SPY"):
+            self.assertFalse(p3.is_quarantined_leveraged_etf(good_etf), f"{good_etf} must NOT be quarantined")
 
     # Task 3.2: Stock-Posterior-to-ETF Constituent Whale Prior Bridge
     def test_task32_stock_posterior_etf_whale_prior(self):

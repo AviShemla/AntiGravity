@@ -194,6 +194,8 @@ const STD_LAYOUT = {
     plot_bgcolor: 'rgba(0,0,0,0)', 
     paper_bgcolor: 'rgba(0,0,0,0)',
     font: { color: 'white', size: 14 },
+    hovermode: 'x unified',
+    hoverlabel: { bgcolor: '#0d1117', bordercolor: '#58a6ff', font: { color: '#ffffff', size: 13 }, namelength: -1 },
     margin: { t: 50, b: 120, l: 80, r: 20 },
     showlegend: true,
     legend: { orientation: "h", yanchor: "top", y: -0.5, xanchor: "center", x: 0.5, font: { size: 14 } }

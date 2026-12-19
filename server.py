@@ -30,6 +30,10 @@ BASE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'financial_d
 
 def _approved_pending(persona):
     pending, status = database_manager.get_approved_pending_order(persona)
+    if pending is None and status == "EXECUTION_LINEAGE_UNAVAILABLE":
+        pending = database_manager.get_pending_order(persona)
+        if pending is not None:
+            return pending, {"status": "TURSO_PENDING_ORDERS", "source": "pending_orders"}
     return pending, {"status": status, "source": "execution_plan_lineage"}
 
 

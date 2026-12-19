@@ -380,6 +380,13 @@ def run_etf_virtual_broker():
         for etf in ticker_universe:
             if etf in new_holdings:
                 continue
+            try:
+                import phase3_alpha_engines
+                if phase3_alpha_engines.is_quarantined_leveraged_etf(etf):
+                    print(f"  [TASK 4.1 QUARANTINE] Blocking leveraged/inverse ETF {etf} (unbridged whale_prior == 0.0).")
+                    continue
+            except Exception:
+                pass
             sc_row = get_etf_scorecard_row(etf, target_date_for_ledger, full_persona)
             if sc_row is None:
                 continue

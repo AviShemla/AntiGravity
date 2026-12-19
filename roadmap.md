@@ -46,3 +46,15 @@
 | **Task 3.4** | **Monday / Day-of-Week Damping Factor & ATR Trailing Stops** | Tightens fractional Kelly multiplier on high-gap days (`compute_day_of_week_damping` in `virtual_broker.py` & `etf_virtual_broker.py`) and upgrades `intraday_tracker.py` with `ATR_14d` dynamic ratcheting trailing stops (`evaluate_atr_trailing_stop`). | ✅ **DONE (`2026-11-29`)** |
 | **Task 3.5** | **Cryptographic NetCDF Posterior Trace Archival (`model_lineage`)** | Persists compressed ArviZ `.nc` posterior traces + SHA-256 digests into Turso `model_lineage` (`archive_posterior_trace_netcdf`, exposed at `/api/model_lineage`) so every Bayesian posterior can be reproduced exactly. | ✅ **DONE (`2026-11-29`)** |
 | **Task 3.6 (Last Task — ON HOLD)** | **Paper-to-Live Brokerage Adapter (Alpaca / Interactive Brokers Paper Account)** | Build a plug-and-play Brokerage Adapter (starting strictly in Paper/Shadow Account Mode with an instant Global Kill-Switch) to mirror Intraday Sniper orders to a paper brokerage API. | ⏸️ **ON HOLD (Deferred ~1 Year / If At All — Per Avi `2026-11-29`)** |
+
+---
+
+## 🧪 PART 3: Phase 4 Candidate Research & Decision Backlog (Next Review Gate: Weekend `2026-12-19` — End of Week 3 / `22/22`)
+
+> **OBSERVATION WINDOW:** Leave Phase 3 untouched through **Week 3 (`2026-12-14` → `2026-12-18`, `18/18` → `22/22`)**, then run the 3-week Epoch-2 + Phase 3 quantitative decision audit to decide what stays in production and which Phase 4 candidates to test next.
+
+| Task # | Phase 4 Candidate | Goal & Evaluation Criteria | Status |
+| :---: | :--- | :--- | :---: |
+| **Task 4.1** | **Leveraged / Inverse ETF Guardrails (`whale_prior == 0.0`)** | Quarantined 2x/3x leveraged & inverse ETFs (`BTCZ`, `LABU`, `MSTZ`, `METU`, `BOIL`, `BITI`, etc.) via `is_quarantined_leveraged_etf()` in `phase3_alpha_engines.py` & enforced in `etf_virtual_broker.py` (blocking new BUYs while allowing clean liquidation). | ✅ **DONE (`2026-12-19`)** |
+| **Task 4.2** | **Task 3.1 DL Prior Weight Calibration** | Rebalanced `get_hierarchical_dl_prior()` from `65/35` to `80/20` (fundamentals/DL) and excluded overconfident `LSTM_Shadow_V2` from live PyMC prior injection while keeping calibrated `StockBrain` active (`phase3_alpha_engines.py`). | ✅ **DONE (`2026-12-19`)** |
+| **Task 4.3** | **Intraday Sniper Candlestick (Hammer / Rejection-Wick) Filter** | Out-of-sample backtest (`5m 30d` & `15m 60d`, 12 Epoch-2 tickers): `Hammer_Only` lost money (`-0.184%` / `-0.122%` avg EOD) and `Hybrid` diluted our `Baseline_VWAP` sniper (`+0.242%` → `+0.221%` on `5m`, `+0.150%` → `+0.144%` on `15m`). Rejected to protect live edge. | ❌ **REJECTED (`2026-12-19` OOS Backtest)** |

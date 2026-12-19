@@ -130,18 +130,41 @@ def save_dl_shadow_priors(predictions: List[dict]) -> int:
     return len(stmts)
 
 
+# Task 4.1: Quarantined 2x/3x Leveraged & Inverse ETFs (unbridged whale_prior == 0.0)
+# Empirically driven by 3-Week Epoch-2 Audit (2026-12-19): BTCZ (-$301.67) + LABU (-$155.44) = -$457.11 drag.
+QUARANTINED_LEVERAGED_ETFS = frozenset({
+    "BTCZ", "LABU", "LABD", "MSTZ", "MSTU", "MSTX", "BOIL", "KOLD", "BITI", "BITX",
+    "METU", "SQQQ", "TQQQ", "SOXL", "SOXS", "UVXY", "SVXY", "VXX", "SPXU", "UPRO",
+    "SPXS", "SPXL", "SDOW", "UDOW", "TNA", "TZA", "NUGT", "DUST", "YINN", "YANG",
+    "TSLL", "TSLQ", "NVDL", "NVDS", "CONL", "CONI", "FNGU", "FNGD", "BULZ", "BERZ",
+})
+
+# Task 4.2: Overconfident DL engines excluded from Task 3.1 PyMC prior injection
+# (still tracked in Arena for comparison, but excluded from live Bayesian alpha_dir prior).
+EXCLUDED_DL_PRIOR_ENGINES = frozenset({"LSTM_Shadow_V2"})
+
+
+def is_quarantined_leveraged_etf(ticker: str) -> bool:
+    """Task 4.1: Return True if ticker is a quarantined 2x/3x leveraged or inverse ETF."""
+    if not ticker:
+        return False
+    return str(ticker).strip().upper() in QUARANTINED_LEVERAGED_ETFS
+
+
 def get_hierarchical_dl_prior(
     ticker: str,
     cutoff_date: str,
     fundamental_score: float = 0.0,
-    dl_weight: float = 0.35,
-    fund_weight: float = 0.65,
+    dl_weight: float = 0.20,
+    fund_weight: float = 0.80,
 ) -> Tuple[float, dict]:
     """
-    Task 3.1: Combine fundamental_score with strictly pre-cutoff out-of-sample
-    Shadow_Transformer + Shadow_LSTM log-odds from Turso `dl_shadow_priors`
+    Task 3.1 / Task 4.2: Combine fundamental_score (80%) with strictly pre-cutoff
+    out-of-sample calibrated DL log-odds (20%) from Turso `dl_shadow_priors`
     to form an informative hierarchical `alpha_dir` prior mean for PyMC.
 
+    Task 4.2 excludes chronically overconfident `LSTM_Shadow_V2` from live prior
+    injection while retaining calibrated engines (e.g. `StockBrain`).
     Strictly enforces `date <= cutoff_date` (zero look-ahead leakage).
     """
     tk = str(ticker).strip().upper()
@@ -161,6 +184,9 @@ def get_hierarchical_dl_prior(
             """,
             [tk, cut],
         )
+        if not df_dl.empty:
+            # Task 4.2: Filter out excluded overconfident engines before averaging
+            df_dl = df_dl[~df_dl["engine"].astype(str).isin(EXCLUDED_DL_PRIOR_ENGINES)]
         if not df_dl.empty:
             latest_dt = str(df_dl.iloc[0]["date"])[:10]
             sub = df_dl[df_dl["date"].astype(str).str[:10] == latest_dt]
