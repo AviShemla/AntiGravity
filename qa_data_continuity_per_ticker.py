@@ -91,4 +91,4 @@ if __name__ == '__main__':
         import sys; sys.stdout.flush(); os._exit(0)
     else:
         print("\n[QA COMPLETE] Critical data continuity failures detected.")
-        os._exit(1)
+        import sys; sys.stdout.flush(); os._exit(1)

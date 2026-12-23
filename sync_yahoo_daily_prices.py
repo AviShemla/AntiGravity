@@ -126,7 +126,7 @@ def sync_yahoo_daily_prices(start_date: str | None = None, lookback_days: int = 
     col_sql = ", ".join(write_cols)
     insert_sql = f"INSERT OR REPLACE INTO yahoo_daily_prices ({col_sql}) VALUES ({placeholders})"
 
-    stmts = []
+    stmts_map = {}
     multi = isinstance(raw.columns, pd.MultiIndex)
     for tk in tickers:
         try:
@@ -153,8 +153,60 @@ def sync_yahoo_daily_prices(start_date: str | None = None, lookback_days: int = 
                 params = [dt_str, tk, round(o_val, 4), round(h_val, 4), round(l_val, 4), round(c_val, 4), round(v_val, 2)]
             else:
                 params = [dt_str, tk, round(c_val, 4), round(v_val, 2)]
-            stmts.append((insert_sql, params))
+            stmts_map[(dt_str, tk)] = (insert_sql, params)
 
+    # Supplement any bars missing from yfinance (e.g., latest session NaN / Tiingo-failover bars)
+    # using the pipeline's validated OHLCV CSVs so Stage 1 & Stage 7 lineage never lag.
+    ticker_set = set(tickers)
+    for rel_csv in [
+        os.path.join("financial_data", "SP500_Clean_Advanced_Analysis.csv"),
+        os.path.join("financial_data", "ETF_Clean_Advanced_Analysis.csv"),
+        os.path.join("financial_data", "etf_daily_prices.csv"),
+    ]:
+        csv_path = os.path.join(BASE_DIR, rel_csv)
+        if not os.path.exists(csv_path):
+            continue
+        try:
+            header_cols = pd.read_csv(csv_path, nrows=0).columns.tolist()
+            col_map = {c.lower(): c for c in header_cols}
+            if not all(k in col_map for k in ("date", "ticker", "close")):
+                continue
+            use_cols = [col_map["date"], col_map["ticker"], col_map["close"]]
+            for opt in ("open", "high", "low", "volume"):
+                if opt in col_map:
+                    use_cols.append(col_map[opt])
+            cdf = pd.read_csv(csv_path, usecols=use_cols, low_memory=False)
+            cdf = cdf.rename(columns={v: k for k, v in col_map.items() if v in use_cols})
+            cdf["date"] = cdf["date"].astype(str).str[:10]
+            cdf["ticker"] = cdf["ticker"].astype(str).str.strip().str.upper()
+            cdf = cdf[(cdf["date"] >= start_dt) & (cdf["ticker"].isin(ticker_set))].dropna(subset=["close"])
+            added_csv = 0
+            for _, r in cdf.iterrows():
+                dt_str = r["date"]
+                tk = r["ticker"]
+                if (dt_str, tk) in stmts_map:
+                    continue
+                c_val = float(r["close"])
+                if not np.isfinite(c_val) or c_val <= 0:
+                    continue
+                v_val = float(r["volume"]) if "volume" in r and pd.notna(r["volume"]) and np.isfinite(float(r["volume"])) else 0.0
+                o_val = float(r["open"]) if "open" in r and pd.notna(r["open"]) and np.isfinite(float(r["open"])) else c_val
+                h_val = float(r["high"]) if "high" in r and pd.notna(r["high"]) and np.isfinite(float(r["high"])) else c_val
+                l_val = float(r["low"]) if "low" in r and pd.notna(r["low"]) and np.isfinite(float(r["low"])) else c_val
+                if has_ohlc and has_adj:
+                    params = [dt_str, tk, round(o_val, 4), round(h_val, 4), round(l_val, 4), round(c_val, 4), round(c_val, 4), round(v_val, 2)]
+                elif has_ohlc:
+                    params = [dt_str, tk, round(o_val, 4), round(h_val, 4), round(l_val, 4), round(c_val, 4), round(v_val, 2)]
+                else:
+                    params = [dt_str, tk, round(c_val, 4), round(v_val, 2)]
+                stmts_map[(dt_str, tk)] = (insert_sql, params)
+                added_csv += 1
+            if added_csv:
+                print(f"[SYNC] Supplemented {added_csv} missing bars from {rel_csv}.")
+        except Exception as e_csv:
+            print(f"[SYNC] CSV supplement warning ({rel_csv}): {e_csv}")
+
+    stmts = list(stmts_map.values())
     if not stmts:
         print("[SYNC] No valid rows to upsert.")
         return 0
@@ -171,11 +223,13 @@ def sync_yahoo_daily_prices(start_date: str | None = None, lookback_days: int = 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Sync Yahoo Finance daily bars to Turso yahoo_daily_prices.")
     parser.add_argument("--start", type=str, default=None, help="Backfill start date YYYY-MM-DD")
-    parser.add_argument("--days", type=int, default=10, help="Lookback days if --start not specified")
+    parser.add_argument("--days", type=int, default=14, help="Lookback days if --start not specified")
     args = parser.parse_args()
     try:
         sync_yahoo_daily_prices(start_date=args.start, lookback_days=args.days)
+        sys.stdout.flush()
         os._exit(0)
     except Exception as exc:
         print(f"[SYNC] FATAL: {exc}")
+        sys.stdout.flush()
         os._exit(1)

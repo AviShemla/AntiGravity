@@ -91,6 +91,10 @@ if __name__ == '__main__':
         import laptop_catchup_controller
         laptop_catchup_controller.catchup_master_pipeline()
         laptop_catchup_controller.catchup_etf_pipeline()
+        print("\n--- Synchronizing Yahoo Finance Daily Bars to Turso (`yahoo_daily_prices`) ---")
+        sync_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sync_yahoo_daily_prices.py")
+        if os.path.exists(sync_script):
+            subprocess.run([sys.executable, sync_script], cwd=os.path.dirname(os.path.abspath(__file__)), check=False)
         print("\nAll AntiGravity Nightly Single-Stock Protocols Completed Successfully.")
         import sys; sys.stdout.flush(); os._exit(0)
     except Exception as e_fatal:

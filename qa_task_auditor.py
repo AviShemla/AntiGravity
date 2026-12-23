@@ -271,6 +271,31 @@ if __name__ == "__main__":
             if len(sniper_pids) != 1:
                 log_alert(f"[QA 12] Intraday Sniper process count is {len(sniper_pids)} (expected 1)! PIDs: {sniper_pids}")
                 errors += 1
+
+            # [QA 13] Stage 1 Lineage SSOT: Turso yahoo_daily_prices freshness must match master_pipeline date
+            try:
+                yp_df = database_manager.execute_query("SELECT MAX(date) AS max_dt FROM yahoo_daily_prices")
+                pc_df = database_manager.execute_query("SELECT last_completed_date FROM process_continuity WHERE pipeline_name = 'master_pipeline'")
+                yp_max = str(yp_df['max_dt'].iloc[0])[:10] if (not yp_df.empty and yp_df['max_dt'].iloc[0] is not None) else ""
+                pc_max = str(pc_df['last_completed_date'].iloc[0])[:10] if (not pc_df.empty and pc_df['last_completed_date'].iloc[0] is not None) else ""
+                if not yp_max or (pc_max and yp_max < pc_max):
+                    log_alert(f"[QA 13] Turso yahoo_daily_prices STALE! max_date={yp_max} < master_pipeline={pc_max}")
+                    errors += 1
+            except Exception as e_yp:
+                log_alert(f"[QA 13] Failed to verify Turso yahoo_daily_prices freshness: {e_yp}")
+                errors += 1
+
+            # [QA 14] Per-Ticker Data Continuity & Orphaned Holdings Gate
+            try:
+                cont_script = os.path.join(BASE_DIR, "qa_data_continuity_per_ticker.py")
+                if os.path.exists(cont_script):
+                    res_cont = subprocess.run([sys.executable, "-u", cont_script], cwd=BASE_DIR, capture_output=True, text=True, timeout=60)
+                    if res_cont.returncode != 0:
+                        tail_out = (res_cont.stdout or res_cont.stderr or "").strip().splitlines()[-5:]
+                        log_alert(f"[QA 14] qa_data_continuity_per_ticker.py FAILED (exit={res_cont.returncode}): {' | '.join(tail_out)}")
+                        errors += 1
+            except Exception as e_cont:
+                log_alert(f"[QA 14] Failed to execute qa_data_continuity_per_ticker.py: {e_cont}")
                 errors += 1
 
     except Exception as e:
@@ -278,7 +303,7 @@ if __name__ == "__main__":
         errors += 1
         
     if errors == 0:
-        print("--- All Tasks Audited: PASSED (12/12 Checks Green) ---")
+        print("--- All Tasks Audited: PASSED (14/14 Checks Green) ---")
         sys.stdout.flush()
         os._exit(0)
     else:
